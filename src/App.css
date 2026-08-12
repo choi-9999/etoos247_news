@@ -164,6 +164,14 @@
   border-color: rgba(255, 107, 0, 0.24);
 }
 
+.contact-info-static {
+  cursor: default;
+}
+
+.contact-info-static:hover {
+  transform: none;
+}
+
 .contact-info-icon {
   width: 28px;
   height: 28px;

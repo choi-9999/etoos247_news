@@ -499,17 +499,21 @@ function App() {
                   <span>sgchoi@etoos.com</span>
                 </a>
 
-                <a href="tel:07074649770" className="contact-info-item">
+                <div className="contact-info-item contact-info-static">
                   <span className="contact-info-icon">
                     <Phone size={17} />
                   </span>
                   <span>070-7464-9770</span>
-                </a>
+                </div>
               </div>
 
-              <a href="mailto:sgchoi@etoos.com" className="contact-primary-action">
-                메일 보내기
-              </a>
+              <button
+                type="button"
+                className="contact-primary-action"
+                onClick={() => setIsContactOpen(false)}
+              >
+                확인
+              </button>
               <button
                 type="button"
                 className="contact-secondary-action"
