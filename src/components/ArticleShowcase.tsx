@@ -137,7 +137,11 @@ export const ArticleShowcase: React.FC<ArticleShowcaseProps> = ({ setActiveTab, 
 
   // 4. Featured Carousel용 대표 기사 추출 (본사 대시보드 선정작 반영, 미지정 시 최신 3건 폴백)
   let featuredArticles = articles.filter(art => featuredArticleIds.includes(art.id));
-  featuredArticles.sort((a, b) => featuredArticleIds.indexOf(a.id) - featuredArticleIds.indexOf(b.id));
+  featuredArticles.sort((a, b) => {
+    const dateCompare = b.date.localeCompare(a.date);
+    if (dateCompare !== 0) return dateCompare;
+    return featuredArticleIds.indexOf(a.id) - featuredArticleIds.indexOf(b.id);
+  });
   if (featuredArticles.length === 0) {
     featuredArticles = articles.slice(0, Math.min(articles.length, 3));
   }
