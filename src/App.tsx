@@ -7,6 +7,7 @@ import { AIWriter } from './components/AIWriter';
 import { ArticleShowcase } from './components/ArticleShowcase';
 import { Dashboard } from './components/Dashboard';
 import { supabase, isConfigured as isSupabaseConfigured } from './lib/supabaseClient';
+import { HelpCircle, Mail, MessageCircle, Phone, X } from 'lucide-react';
 import './App.css';
 
 type SupabaseEventRow = Record<string, unknown>;
@@ -73,6 +74,7 @@ function App() {
   });
   const [userRole, setUserRole] = useState<'admin' | 'branch'>('branch');
   const [userBranch] = useState<string>('서울강남점');
+  const [isContactOpen, setIsContactOpen] = useState(false);
   const [featuredArticleIds, setFeaturedArticleIds] = useState<string[]>(() => {
     return isSupabaseConfigured ? [] : readLocalFeaturedArticleIds();
   });
@@ -458,6 +460,67 @@ function App() {
           />
         )}
       </main>
+
+      <button
+        type="button"
+        className="floating-contact-button"
+        onClick={() => setIsContactOpen(true)}
+        aria-label="문의하기"
+      >
+        <MessageCircle size={18} />
+        <span>문의하기</span>
+      </button>
+
+      {isContactOpen && (
+        <div className="contact-modal-overlay" onClick={() => setIsContactOpen(false)}>
+          <div className="contact-modal-card glass" onClick={(e) => e.stopPropagation()}>
+            <button
+              type="button"
+              className="contact-modal-close"
+              onClick={() => setIsContactOpen(false)}
+              aria-label="닫기"
+            >
+              <X size={18} />
+            </button>
+
+            <div className="contact-modal-icon">
+              <HelpCircle size={34} />
+            </div>
+
+            <div className="contact-modal-content">
+              <p className="contact-modal-label">문의 담당</p>
+              <h2 className="contact-modal-title">가맹마케팅지원팀 / 최선규 대리</h2>
+
+              <div className="contact-info-list">
+                <a href="mailto:sgchoi@etoos.com" className="contact-info-item">
+                  <span className="contact-info-icon">
+                    <Mail size={17} />
+                  </span>
+                  <span>sgchoi@etoos.com</span>
+                </a>
+
+                <a href="tel:07074649770" className="contact-info-item">
+                  <span className="contact-info-icon">
+                    <Phone size={17} />
+                  </span>
+                  <span>070-7464-9770</span>
+                </a>
+              </div>
+
+              <a href="mailto:sgchoi@etoos.com" className="contact-primary-action">
+                메일 보내기
+              </a>
+              <button
+                type="button"
+                className="contact-secondary-action"
+                onClick={() => setIsContactOpen(false)}
+              >
+                닫기
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
 
       <Footer />
     </div>
