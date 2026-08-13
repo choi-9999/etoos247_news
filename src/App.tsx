@@ -30,6 +30,11 @@ const parseFeaturedArticleIds = (value: unknown): string[] => {
   return Array.isArray(value) ? value.filter((id): id is string => typeof id === 'string') : [];
 };
 
+const readSavedUserRole = (): 'admin' | 'branch' => {
+  const saved = localStorage.getItem('userRole');
+  return saved === 'admin' ? 'admin' : 'branch';
+};
+
 const getRowValue = <T,>(row: SupabaseEventRow, camelKey: string, dbKey: string, fallback: T): T => {
   const value = row[camelKey] ?? row[dbKey];
   return (value ?? fallback) as T;
@@ -72,7 +77,7 @@ function App() {
     }
     return [];
   });
-  const [userRole, setUserRole] = useState<'admin' | 'branch'>('branch');
+  const [userRole, setUserRole] = useState<'admin' | 'branch'>(() => readSavedUserRole());
   const [userBranch] = useState<string>('서울강남점');
   const [isContactOpen, setIsContactOpen] = useState(false);
   const [featuredArticleIds, setFeaturedArticleIds] = useState<string[]>(() => {
@@ -152,6 +157,10 @@ function App() {
       document.body.classList.remove('light-theme');
     }
   }, [theme]);
+
+  useEffect(() => {
+    localStorage.setItem('userRole', userRole);
+  }, [userRole]);
 
   // Supabase가 연결되지 않은 임시 로컬 모드일 때만 예외적으로 상태값을 브라우저 캐시에 백업
   useEffect(() => {
