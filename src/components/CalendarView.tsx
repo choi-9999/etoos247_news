@@ -318,7 +318,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
 
   const handleSubmitRequest = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!newTitle.trim() || !newDateInput) return;
+    if (isUploading || !newTitle.trim() || !newBranchInput.trim() || !newDateInput || uploadedFiles.length === 0) return;
 
     // Check if target date is in the past
     const today = new Date();
@@ -343,52 +343,53 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     try {
       const mediaAttachments: { name: string; type: 'file' | 'image'; size: string; url?: string }[] = [];
 
-      // Supabase Storage 업로드 연동
-      if (isSupabaseConfigured && uploadedFiles.length > 0) {
-        for (const fileObj of uploadedFiles) {
-          // 파일명 중복 방지를 위한 랜덤 타임스탬프 결합
-          const fileExt = fileObj.name.split('.').pop() || '';
-          const randomHash = Math.random().toString(36).substring(2, 10);
-          const storagePath = `etoos_${Date.now()}_${randomHash}.${fileExt}`;
+      if (!isSupabaseConfigured) {
+        showAlert(`파일 저장소에 연결할 수 없어 송출 요청을 등록하지 않았습니다.\n\n${uploadedFiles.map(file => file.name).join('\n')}`);
+        return;
+      }
 
-          const { data, error } = await supabase.storage
-            .from('etoos-news')
-            .upload(storagePath, fileObj.file, {
-              cacheControl: '3600',
-              upsert: false
-            });
+      const storage = supabase.storage.from('etoos-news');
+      const uploadedPaths: string[] = [];
+      const failedFiles: string[] = [];
 
-          if (error) {
-            console.error(`파일 [${fileObj.name}] 업로드 실패:`, error.message);
-            // 업로드 실패 시 로컬 형태로 삽입
-            mediaAttachments.push({
-              name: fileObj.name,
-              type: fileObj.type,
-              size: fileObj.sizeStr
-            });
-          } else if (data) {
-            // Public URL 획득
-            const { data: { publicUrl } } = supabase.storage
-              .from('etoos-news')
-              .getPublicUrl(storagePath);
+      for (const fileObj of uploadedFiles) {
+        const fileExt = fileObj.name.split('.').pop() || '';
+        const randomHash = Math.random().toString(36).substring(2, 10);
+        const storagePath = `etoos_${Date.now()}_${randomHash}.${fileExt}`;
 
-            mediaAttachments.push({
-              name: fileObj.name,
-              type: fileObj.type,
-              size: fileObj.sizeStr,
-              url: publicUrl
-            });
+        try {
+          const { data, error } = await storage.upload(storagePath, fileObj.file, {
+            cacheControl: '3600',
+            upsert: false
+          });
+          if (error || !data) throw error ?? new Error('Missing upload result');
+
+          uploadedPaths.push(storagePath);
+          const { data: { publicUrl } } = storage.getPublicUrl(storagePath);
+          mediaAttachments.push({
+            name: fileObj.name,
+            type: fileObj.type,
+            size: fileObj.sizeStr,
+            url: publicUrl
+          });
+        } catch (err) {
+          failedFiles.push(fileObj.name);
+          console.error(`파일 [${fileObj.name}] 업로드 실패:`, err);
+        }
+      }
+
+      if (failedFiles.length > 0) {
+        if (uploadedPaths.length > 0) {
+          try {
+            const { error } = await storage.remove(uploadedPaths);
+            if (error) throw error;
+          } catch (err) {
+            console.error('미등록 첨부파일 정리 실패:', err);
           }
         }
-      } else {
-        // 오프라인/로컬 테스트 분기
-        uploadedFiles.forEach(f => {
-          mediaAttachments.push({
-            name: f.name,
-            type: f.type,
-            size: f.sizeStr
-          });
-        });
+
+        showAlert(`첨부파일 업로드에 실패해 송출 요청을 등록하지 않았습니다.\n\n실패한 파일:\n${failedFiles.join('\n')}\n\n파일을 확인한 뒤 다시 등록해 주세요.`);
+        return;
       }
 
       // Determine calendar display attachment summary
@@ -882,6 +883,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                         type="file" 
                         id="form-file-upload" 
                         onChange={handleFileChange}
+                        disabled={isUploading}
                         style={{ display: 'none' }}
                         accept=".doc,.docx,.txt,image/*"
                         multiple
@@ -903,6 +905,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                               type="button" 
                               className="chip-remove-btn"
                               onClick={() => handleRemoveUploadedFile(idx)}
+                              disabled={isUploading}
                             >
                               ✕
                             </button>
@@ -925,6 +928,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
                       className="btn btn-secondary" 
                       style={{ flex: 1 }}
                       onClick={() => setIsAddingNew(false)}
+                      disabled={isUploading}
                     >
                       취소
                     </button>
