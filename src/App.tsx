@@ -176,8 +176,6 @@ function App() {
   };
 
   const handleAddEvent = async (newEvent: CalendarEvent) => {
-    setEvents((prev) => [...prev, newEvent]);
-
     if (isSupabaseConfigured) {
       try {
         // 1단계: 반드시 존재하는 핵심 컬럼만으로 INSERT (스키마 미스 방어)
@@ -230,8 +228,10 @@ function App() {
         console.log('✅ Supabase DB 저장 완료:', newEvent.id);
       } catch (err) {
         console.error('Supabase DB 추가 실패:', err);
+        throw new Error('송출 요청을 저장하지 못했습니다. 잠시 후 다시 시도해 주세요.');
       }
     }
+    setEvents((prev) => [...prev, newEvent]);
   };
 
   const handleDeleteEvent = async (id: string) => {

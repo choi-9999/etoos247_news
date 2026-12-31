@@ -439,3 +439,14 @@ body.light-theme .remodeled-radio-input:checked ~ .radio-text {
 }
 
 
+.schedule-error {
+  margin: 0 0 16px;
+  color: var(--text-primary);
+  border-inline-start: 3px solid #ef4444;
+  padding-inline-start: 12px;
+  max-height: 9rem;
+  overflow: auto;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  font-size: 0.875rem;
+}

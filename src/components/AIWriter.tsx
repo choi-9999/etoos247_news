@@ -1,6 +1,7 @@
 import React, { useState, useEffect, useRef } from 'react';
 import { Sparkles, Copy, Calendar, Check, X } from 'lucide-react';
 import type { CalendarEvent } from './CalendarView';
+import { uploadArticleAttachments } from '../lib/articleAttachments';
 import './AIWriter.css';
 
 export const ETOOS_ARTICLE_PROMPT = `## 이투스247학원 기사 작성 프롬프트
@@ -228,7 +229,7 @@ export const ETOOS_ARTICLE_PROMPT = `## 이투스247학원 기사 작성 프롬�
 * 네이버 기사 정책 리스크를 줄이는 방향으로 작성한다.`;
 
 interface AIWriterProps {
-  onAddEvent: (event: CalendarEvent) => void;
+  onAddEvent: (event: CalendarEvent) => Promise<void>;
   setActiveTab: (tab: string) => void;
   userRole: 'admin' | 'branch';
   events: CalendarEvent[];
@@ -301,6 +302,8 @@ export const AIWriter: React.FC<AIWriterProps> = ({ onAddEvent, setActiveTab, us
 
   // Schedule Modal state
   const [isModalOpen, setIsModalOpen] = useState(false);
+  const [isScheduling, setIsScheduling] = useState(false);
+  const [scheduleError, setScheduleError] = useState('');
   const [modalTitle, setModalTitle] = useState('');
   const [scheduleDate, setScheduleDate] = useState(() => {
     const today = new Date();
@@ -329,6 +332,13 @@ export const AIWriter: React.FC<AIWriterProps> = ({ onAddEvent, setActiveTab, us
 
   const handleRemoveImage = (index: number) => {
     setUploadedImages((prev) => prev.filter((_, idx) => idx !== index));
+  };
+
+  const closeScheduleModal = () => {
+    if (isScheduling) return;
+    setIsModalOpen(false);
+    setUploadedImages([]);
+    setScheduleError('');
   };
 
 
@@ -653,9 +663,10 @@ ${generated.content}`;
   };
 
   // Schedule Submit
-  const handleScheduleSubmit = (e: React.FormEvent) => {
+  const handleScheduleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!displayedText) return;
+    if (isScheduling || !displayedText) return;
+    setScheduleError('');
 
     // Parse Title & Content from displayedText
     const lines = displayedText.split('\n');
@@ -730,7 +741,7 @@ ${generated.content}`;
 
     const targetHasEvent = events.some(evt => evt.date === scheduleDate);
     if (targetHasEvent) {
-      alert('선택하신 날짜에는 이미 송출 일정이 등록되어 있습니다. 하루에 최대 한 건만 송출 가능합니다.');
+      setScheduleError('선택하신 날짜에는 이미 송출 일정이 등록되어 있습니다. 하루에 최대 한 건만 송출 가능합니다.');
       return;
     }
 
@@ -761,20 +772,20 @@ ${generated.content}`;
       category: category, // 분류 연동
       attachmentType,
       attachmentName,
-      attachmentCount,
-      mediaAttachments: uploadedImages.map(img => ({
-        name: img.name,
-        type: img.type,
-        size: img.sizeStr
-      }))
+      attachmentCount
     };
 
-    onAddEvent(newEvent);
-    setUploadedImages([]); // Reset images on successful reservation
-    setIsModalOpen(false);
-    
-    // Switch to Calendar Tab
-    setActiveTab('calendar');
+    setIsScheduling(true);
+    try {
+      const mediaAttachments = await uploadArticleAttachments(uploadedImages);
+      await onAddEvent({ ...newEvent, mediaAttachments });
+      closeScheduleModal();
+      setActiveTab('calendar');
+    } catch (error) {
+      setScheduleError(error instanceof Error ? error.message : '송출 요청을 등록하지 못했습니다. 다시 시도해 주세요.');
+    } finally {
+      setIsScheduling(false);
+    }
   };
 
   return (
@@ -991,11 +1002,11 @@ ${generated.content}`;
 
       {/* QUICK SCHEDULE MODAL */}
       {isModalOpen && (
-        <div className="modal-overlay" onClick={() => { setIsModalOpen(false); setUploadedImages([]); }}>
+        <div className="modal-overlay" onClick={closeScheduleModal}>
           <div className="modal-container" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <h3 className="modal-title">송출 예약 신청</h3>
-              <button className="modal-close" onClick={() => { setIsModalOpen(false); setUploadedImages([]); }} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
+              <button className="modal-close" type="button" aria-label="닫기" disabled={isScheduling} onClick={closeScheduleModal} style={{ background: 'none', border: 'none', cursor: 'pointer' }}>
                 <X size={20} />
               </button>
             </div>
@@ -1007,6 +1018,7 @@ ${generated.content}`;
                   type="text" 
                   className="form-control" 
                   value={modalTitle}
+                  disabled={isScheduling}
                   onChange={(e) => setModalTitle(e.target.value)}
                   required 
                   placeholder="등록할 기사 제목을 입력해 주세요."
@@ -1019,6 +1031,7 @@ ${generated.content}`;
                   type="date" 
                   className="form-control" 
                   value={scheduleDate}
+                  disabled={isScheduling}
                   onChange={(e) => setScheduleDate(e.target.value)}
                   required 
                 />
@@ -1044,6 +1057,7 @@ ${generated.content}`;
                     multiple 
                     accept="image/*" 
                     onChange={handleImageChange}
+                    disabled={isScheduling}
                     style={{ 
                       position: 'absolute', 
                       top: 0, left: 0, width: '100%', height: '100%', 
@@ -1088,6 +1102,7 @@ ${generated.content}`;
                           <button 
                             type="button" 
                             onClick={() => handleRemoveImage(idx)}
+                            disabled={isScheduling}
                             style={{ 
                               background: 'none', 
                               border: 'none', 
@@ -1107,12 +1122,15 @@ ${generated.content}`;
                 )}
               </div>
 
+              {scheduleError && <p className="schedule-error" role="alert">{scheduleError}</p>}
+
               <div style={{ display: 'flex', gap: '12px' }}>
                 <button 
                   type="button" 
                   className="btn btn-secondary" 
                   style={{ flex: 1 }}
-                  onClick={() => { setIsModalOpen(false); setUploadedImages([]); }}
+                  onClick={closeScheduleModal}
+                  disabled={isScheduling}
                 >
                   취소
                 </button>
@@ -1120,8 +1138,9 @@ ${generated.content}`;
                   type="submit" 
                   className="btn btn-primary" 
                   style={{ flex: 1 }}
+                  disabled={isScheduling}
                 >
-                  예약 확정
+                  {isScheduling ? '예약 등록 중...' : '예약 확정'}
                 </button>
               </div>
             </form>

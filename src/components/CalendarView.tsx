@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { Calendar as CalendarIcon, ChevronLeft, ChevronRight, Plus, X, Clock, MapPin, AlertCircle, Trash2 } from 'lucide-react';
 import * as mammoth from 'mammoth';
-import { supabase } from '../lib/supabaseClient';
+import { uploadArticleAttachments, type SelectedAttachment } from '../lib/articleAttachments';
 import './CalendarView.css';
 
 export interface CalendarEvent {
@@ -26,15 +26,9 @@ export interface CalendarEvent {
   articleImage?: string;
 }
 
-const isSupabaseConfigured = 
-  import.meta.env.VITE_SUPABASE_URL && 
-  !import.meta.env.VITE_SUPABASE_URL.includes('your-project-id') &&
-  import.meta.env.VITE_SUPABASE_ANON_KEY &&
-  !import.meta.env.VITE_SUPABASE_ANON_KEY.includes('your-anon-key');
-
 interface CalendarViewProps {
   events: CalendarEvent[];
-  onAddEvent: (event: CalendarEvent) => void;
+  onAddEvent: (event: CalendarEvent) => Promise<void>;
   onDeleteEvent: (id: string) => void;
   userRole: 'admin' | 'branch';
   userBranch: string;
@@ -70,7 +64,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
   const [newBranchInput, setNewBranchInput] = useState('');
   const [newDateInput, setNewDateInput] = useState('');
   const [newCategory, setNewCategory] = useState<'모집/개강' | '입시/설명회' | '학습/관리' | '이벤트/소식'>('모집/개강');
-  const [uploadedFiles, setUploadedFiles] = useState<{ file: File; name: string; type: 'file' | 'image'; sizeStr: string }[]>([]);
+  const [uploadedFiles, setUploadedFiles] = useState<SelectedAttachment[]>([]);
 
   const [parsedTextContent, setParsedTextContent] = useState<string>('');
   const [alertModal, setAlertModal] = useState<{ isOpen: boolean; message: string } | null>(null);
@@ -341,56 +335,7 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
     setIsUploading(true);
 
     try {
-      const mediaAttachments: { name: string; type: 'file' | 'image'; size: string; url?: string }[] = [];
-
-      if (!isSupabaseConfigured) {
-        showAlert(`파일 저장소에 연결할 수 없어 송출 요청을 등록하지 않았습니다.\n\n${uploadedFiles.map(file => file.name).join('\n')}`);
-        return;
-      }
-
-      const storage = supabase.storage.from('etoos-news');
-      const uploadedPaths: string[] = [];
-      const failedFiles: string[] = [];
-
-      for (const fileObj of uploadedFiles) {
-        const fileExt = fileObj.name.split('.').pop() || '';
-        const randomHash = Math.random().toString(36).substring(2, 10);
-        const storagePath = `etoos_${Date.now()}_${randomHash}.${fileExt}`;
-
-        try {
-          const { data, error } = await storage.upload(storagePath, fileObj.file, {
-            cacheControl: '3600',
-            upsert: false
-          });
-          if (error || !data) throw error ?? new Error('Missing upload result');
-
-          uploadedPaths.push(storagePath);
-          const { data: { publicUrl } } = storage.getPublicUrl(storagePath);
-          mediaAttachments.push({
-            name: fileObj.name,
-            type: fileObj.type,
-            size: fileObj.sizeStr,
-            url: publicUrl
-          });
-        } catch (err) {
-          failedFiles.push(fileObj.name);
-          console.error(`파일 [${fileObj.name}] 업로드 실패:`, err);
-        }
-      }
-
-      if (failedFiles.length > 0) {
-        if (uploadedPaths.length > 0) {
-          try {
-            const { error } = await storage.remove(uploadedPaths);
-            if (error) throw error;
-          } catch (err) {
-            console.error('미등록 첨부파일 정리 실패:', err);
-          }
-        }
-
-        showAlert(`첨부파일 업로드에 실패해 송출 요청을 등록하지 않았습니다.\n\n실패한 파일:\n${failedFiles.join('\n')}\n\n파일을 확인한 뒤 다시 등록해 주세요.`);
-        return;
-      }
+      const mediaAttachments = await uploadArticleAttachments(uploadedFiles);
 
       // Determine calendar display attachment summary
       const imagesCount = uploadedFiles.filter(f => f.type === 'image').length;
@@ -429,11 +374,11 @@ export const CalendarView: React.FC<CalendarViewProps> = ({
         mediaAttachments
       };
 
-      onAddEvent(newEvent);
+      await onAddEvent(newEvent);
       setIsAddingNew(false);
     } catch (err) {
       console.error('기사 등록 실패:', err);
-      showAlert('기사 등록 중 오류가 발생했습니다.');
+      showAlert(err instanceof Error ? err.message : '기사 등록 중 오류가 발생했습니다.');
     } finally {
       setIsUploading(false);
     }
