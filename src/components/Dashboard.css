@@ -2,6 +2,33 @@
   animation: fadeIn 0.4s ease-out;
 }
 
+.dashboard-header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 24px;
+}
+
+.dashboard-year-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--text-secondary);
+  font-size: 0.875rem;
+  white-space: nowrap;
+}
+
+.dashboard-year-filter select {
+  width: 112px;
+  min-height: 40px;
+  color-scheme: dark;
+}
+
+[data-theme='light'] .dashboard-year-filter select {
+  color-scheme: light;
+}
+
 /* KPI Cards Layout */
 .kpi-grid {
   display: grid;

@@ -1,4 +1,4 @@
-import React from 'react';
+import React, { useState } from 'react';
 import type { CalendarEvent } from './CalendarView';
 import { FileText, CheckCircle, TrendingUp, Award } from 'lucide-react';
 import './Dashboard.css';
@@ -14,21 +14,30 @@ export const Dashboard: React.FC<DashboardProps> = ({
   featuredArticleIds = [], 
   onUpdateFeaturedArticles 
 }) => {
-  const totalEvents = events.length;
+  const now = new Date();
+  const currentYear = String(now.getFullYear());
+  const [selectedYear, setSelectedYear] = useState<string | null>(null);
+  const dashboardYear = selectedYear ?? currentYear;
+  const availableYears = Array.from(new Set([
+    currentYear,
+    dashboardYear,
+    ...events.filter(e => /^\d{4}-\d{2}-\d{2}$/.test(e.date)).map(e => e.date.slice(0, 4)),
+  ])).sort((a, b) => b.localeCompare(a));
+  const yearEvents = events.filter(e => e.date.startsWith(`${dashboardYear}-`));
+  const totalEvents = yearEvents.length;
   
   // 1. KPI Calculations
-  const completedEvents = events.filter(e => e.status === 'completed').length;
-  const pendingEvents = events.filter(e => e.status === 'pending').length;
-  const approvedEvents = events.filter(e => e.status === 'approved').length;
-  const rejectedEvents = events.filter(e => e.status === 'rejected').length;
+  const completedEvents = yearEvents.filter(e => e.status === 'completed').length;
+  const pendingEvents = yearEvents.filter(e => e.status === 'pending').length;
+  const approvedEvents = yearEvents.filter(e => e.status === 'approved').length;
+  const rejectedEvents = yearEvents.filter(e => e.status === 'rejected').length;
 
   const completionRate = totalEvents > 0 ? ((completedEvents / totalEvents) * 100).toFixed(1) : '0.0';
 
-  const now = new Date();
-  const dashboardYear = now.getFullYear();
-  const currentYearMonth = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, '0')}`;
+  const isCurrentYear = dashboardYear === currentYear;
+  const currentYearMonth = `${currentYear}-${String(now.getMonth() + 1).padStart(2, '0')}-`;
   const currentMonthLabel = `${now.getMonth() + 1}월`;
-  const thisMonthEvents = events.filter(e => e.date.startsWith(currentYearMonth)).length;
+  const thisMonthEvents = yearEvents.filter(e => e.date.startsWith(currentYearMonth)).length;
 
   // 2. Status Donut Chart Calculations
   const statuses = [
@@ -64,7 +73,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
   const months = Array.from({ length: 12 }, (_, index) => String(index + 1).padStart(2, '0'));
   const monthNames = months.map(month => `${Number(month)}월`);
   const monthlyCounts = months.map(m => {
-    return events.filter(e => e.status === 'completed' && e.date.startsWith(`${dashboardYear}-${m}`)).length;
+    return yearEvents.filter(e => e.status === 'completed' && e.date.slice(5, 7) === m).length;
   });
 
   const maxMonthCount = Math.max(...monthlyCounts, 1);
@@ -96,7 +105,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   // 4. Branch Activities Top Ranking (Show all active branches)
   const branchCounts: { [key: string]: number } = {};
-  events.forEach(e => {
+  yearEvents.forEach(e => {
     if (e.branch) {
       branchCounts[e.branch] = (branchCounts[e.branch] || 0) + 1;
     }
@@ -116,7 +125,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
     event: 0,
   };
 
-  events.forEach(e => {
+  yearEvents.forEach(e => {
     const cat = e.category;
     if (cat === '모집/개강') categoryCounts.recruitment++;
     else if (cat === '입시/설명회') categoryCounts.briefing++;
@@ -149,9 +158,17 @@ export const Dashboard: React.FC<DashboardProps> = ({
 
   return (
     <div className="page-container dashboard-page">
-      <div className="page-header">
-        <h1 className="page-title">본사 통계 대시보드</h1>
-        <p className="page-subtitle">이투스247 전국 지점의 송출 요청 데이터 및 마케팅 추이를 실시간 지표로 관찰합니다.</p>
+      <div className="page-header dashboard-header">
+        <div>
+          <h1 className="page-title">본사 통계 대시보드</h1>
+          <p className="page-subtitle">이투스247 전국 지점의 송출 요청 데이터 및 마케팅 추이를 실시간 지표로 관찰합니다.</p>
+        </div>
+        <label className="dashboard-year-filter">
+          <span>조회 연도</span>
+          <select className="form-control" value={dashboardYear} onChange={e => setSelectedYear(e.target.value)}>
+            {availableYears.map(year => <option key={year} value={year}>{year}년</option>)}
+          </select>
+        </label>
       </div>
 
       {/* KPI Cards Grid */}
@@ -161,7 +178,7 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <FileText size={20} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">누적 기사 요청 건수</span>
+            <span className="kpi-label">연간 기사 요청 건수</span>
             <h3 className="kpi-value">{totalEvents} <span className="kpi-unit">건</span></h3>
           </div>
         </div>
@@ -181,8 +198,8 @@ export const Dashboard: React.FC<DashboardProps> = ({
             <TrendingUp size={20} />
           </div>
           <div className="kpi-details">
-            <span className="kpi-label">당월({currentMonthLabel}) 송출 진행 건수</span>
-            <h3 className="kpi-value">{thisMonthEvents} <span className="kpi-unit">건</span></h3>
+            <span className="kpi-label">{isCurrentYear ? `당월(${currentMonthLabel}) 송출 진행 건수` : '연간 송출 완료 건수'}</span>
+            <h3 className="kpi-value">{isCurrentYear ? thisMonthEvents : completedEvents} <span className="kpi-unit">건</span></h3>
           </div>
         </div>
 
